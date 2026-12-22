@@ -1,0 +1,28 @@
+#!/bin/sh
+# Start or stop the throwaway Postgres inside the dev container. Prints the
+# DATABASE_URL to use. Trust auth on localhost only: the data is disposable and
+# the port isn't published.
+set -eu
+
+data=$HOME/pgdata
+
+case "${1:-}" in
+start)
+    [ -d "$data/base" ] || initdb -U postgres --auth=trust -D "$data" >/dev/null
+    pg_ctl -D "$data" -l "$HOME/postgres.log" -w \
+        -o "-c listen_addresses=127.0.0.1 -c unix_socket_directories=/tmp" start >/dev/null
+    createdb -h 127.0.0.1 -U postgres halflife 2>/dev/null || true
+    echo "postgres://postgres@127.0.0.1/halflife"
+    ;;
+stop)
+    pg_ctl -D "$data" -w stop >/dev/null
+    ;;
+reset)
+    pg_ctl -D "$data" -w stop >/dev/null 2>&1 || true
+    rm -rf "$data"
+    ;;
+*)
+    echo "usage: halflife-pg start|stop|reset" >&2
+    exit 2
+    ;;
+esac

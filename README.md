@@ -32,3 +32,6 @@ Register the client with the provider using the redirect URI
 cd server && cargo test
 docker build -t halflife .
 ```
+
+The toolchain can live in a container instead of on the host: see
+[`dev/README.md`](dev/README.md).

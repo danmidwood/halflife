@@ -39,3 +39,6 @@ same change when a decision moves.
   isolation.
 - `web/`: Svelte, Vite, vite-plugin-pwa.
 - `Dockerfile`: one image serving the API and the built frontend.
+- `dev/`: the development container (toolchain, Node, Postgres, Claude
+  Code). It has no Docker socket and no SSH keys, so commit inside it and
+  push from the host. See `dev/README.md`.

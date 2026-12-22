@@ -17,25 +17,18 @@ use sqlx::PgPool;
 use tower_http::services::{ServeDir, ServeFile};
 
 use crate::{
-    AppState, auth,
-    error::AppError,
+    AppState, api, auth,
     telemetry::{DB_CONNECTIONS, HTTP_DURATION, HTTP_REQUESTS},
 };
 
 pub fn app(state: AppState) -> Router {
-    let api = Router::new()
-        .route("/me", get(auth::me))
-        // An unknown API path is a JSON 404, never the frontend's index.html,
-        // which a client would otherwise try to parse as data.
-        .fallback(|| async { AppError::NotFound });
-
     let dir = &state.config.static_dir;
     // Unknown non-API paths get index.html, so a reload on any client-side
     // route still loads the app.
     let frontend = ServeDir::new(dir).fallback(ServeFile::new(dir.join("index.html")));
 
     Router::new()
-        .nest("/api", api)
+        .nest("/api", api::router())
         .route("/auth/login", get(auth::login))
         .route("/auth/callback", get(auth::callback))
         .route("/auth/logout", post(auth::logout))

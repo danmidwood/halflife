@@ -262,7 +262,7 @@ fn new_session_token() -> String {
 
 /// Only this hash is stored, so the sessions table holds nothing that works
 /// as a cookie.
-fn hash_token(token: &str) -> Vec<u8> {
+pub fn hash_token(token: &str) -> Vec<u8> {
     Sha256::digest(token.as_bytes()).to_vec()
 }
 

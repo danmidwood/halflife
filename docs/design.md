@@ -244,6 +244,22 @@ The server clamps a `taken_at` in the future to the time it received the
 dose and logs a warning. It doesn't reject the dose, because rejection
 would strand it in an offline queue.
 
+Writes must carry `Content-Type: application/json`. The session cookie is
+`SameSite=Lax`, which already withholds it from cross-site POSTs; this is
+the second lock, because a cross-site form can't set that content type.
+Every response body is JSON, errors and unparseable requests included, so
+the client never has to guess what it got.
+
+`GET /api/snapshot` without a `substance` answers for whichever was taken
+most recently, so a cold start has something to show. It answers `404`
+while the catalog is empty, which is a new account's setup screen rather
+than a failure. Series values are rounded to six significant digits: finer
+than any display, and about 50 KB for three substances.
+
+Logging the same dose id twice returns the stored dose rather than an
+error, and recording a body weight for a moment that already has one
+corrects it. Both are writes a client may replay after a lost response.
+
 ## Offline behaviour
 
 - **Precached:** the service worker precaches the app shell.

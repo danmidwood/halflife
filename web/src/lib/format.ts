@@ -91,6 +91,12 @@ export function amountLabel(mg: number, unit: Unit): string {
   return `${text} ${unit}`;
 }
 
+/** The substance's colour, see-through: the chart's fills and ticks. */
+export function alpha(hex: string, fraction: number): string {
+  const value = parseInt(hex.slice(1), 16);
+  return `rgb(${(value >> 16) & 0xff} ${(value >> 8) & 0xff} ${value & 0xff} / ${fraction})`;
+}
+
 /** Lighter or darker than the substance's own colour, for the log
  *  button's gradient. `amount` is a fraction: positive lightens. */
 export function shade(hex: string, amount: number): string {

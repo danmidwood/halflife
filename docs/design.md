@@ -246,6 +246,10 @@ All endpoints below require a session unless marked *public*. Requests send
 - the chart series: all three quantities, sampled every four minutes from
   −24h to +24h, for every substance with doses in that window. (The effect
   view overlays substances; the other two show one.)
+- the doses themselves, as marks: when each was taken, and whether it was
+  at or above the median of those in the window, which is the tick height
+  the chart draws it at. Comparing doses with each other is the server's
+  job, so the client is left with nothing to work out.
 
 The client pans across the future half of the series for the drag-ahead
 gesture, so dragging costs no requests and still works offline.

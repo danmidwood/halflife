@@ -99,6 +99,13 @@ export async function cycleSubstance() {
   await refresh();
 }
 
+/** Switching to a named substance, as the chart's legend does. */
+export async function pickSubstance(substanceId: string) {
+  if (substanceId === app.substanceId) return;
+  app.substanceId = substanceId;
+  await refresh();
+}
+
 /** The products that contain the current substance and are still offered. */
 export function productsFor(substanceId: string | null): Product[] {
   if (!substanceId) return [];

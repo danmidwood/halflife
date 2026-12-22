@@ -81,6 +81,18 @@ pub struct SubstanceSeries {
     pub amount_mg: Vec<f64>,
     pub concentration_ng_per_ml: Vec<Option<f64>>,
     pub effect_percent: Vec<Option<f64>>,
+    /// Where the doses fall, for the ticks along the foot of the chart.
+    pub marks: Vec<Mark>,
+}
+
+/// One dose, as the chart draws it. Whether it was a large one is decided
+/// here because it is a comparison across doses, and the client does no
+/// aggregating; the chart only has to pick a tick height.
+#[derive(Serialize)]
+pub struct Mark {
+    pub at: DateTime<Utc>,
+    /// At or above the median dose of this substance within the window.
+    pub large: bool,
 }
 
 #[derive(FromRow)]
@@ -185,6 +197,7 @@ pub async fn get(
                 .map(|level| level.concentration_ng_per_ml.map(significant))
                 .collect(),
             effect_percent: points.iter().map(|level| level.effect_percent.map(significant)).collect(),
+            marks: marks(&doses, substance.id, from),
         });
 
         if substance.id == chosen {
@@ -254,6 +267,25 @@ fn build(substance: &SubstanceRow, doses: &[DoseRow], weights: Weights) -> Resul
         &of_this_substance,
         weights,
     ))
+}
+
+/// The doses of one substance inside the window, each told whether it is
+/// at or above the median of them. An even count takes the midpoint of the
+/// two middle doses, so two doses of different sizes leave only the larger
+/// one tall.
+fn marks(doses: &[DoseRow], substance: Uuid, from: DateTime<Utc>) -> Vec<Mark> {
+    let inside: Vec<&DoseRow> =
+        doses.iter().filter(|dose| dose.substance_id == substance && dose.taken_at >= from).collect();
+
+    let mut sizes: Vec<f64> = inside.iter().map(|dose| dose.amount_mg).collect();
+    sizes.sort_by(f64::total_cmp);
+    let median = match sizes.len() {
+        0 => return Vec::new(),
+        even if even % 2 == 0 => (sizes[even / 2 - 1] + sizes[even / 2]) / 2.0,
+        odd => sizes[odd / 2],
+    };
+
+    inside.iter().map(|dose| Mark { at: dose.taken_at, large: dose.amount_mg >= median }).collect()
 }
 
 /// How far back a dose can still matter, over every substance: the model's
@@ -446,6 +478,33 @@ mod tests {
         let (status, body) = app.get_tz("/api/snapshot", "Mars/Olympus_Mons").await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
         assert!(body["message"].as_str().unwrap().contains("Mars/Olympus_Mons"), "{body}");
+    }
+
+    #[sqlx::test]
+    async fn the_marks_say_which_doses_were_the_large_ones(db: PgPool) {
+        let app = TestApp::new(db).await;
+        let fixture = app.fixture().await;
+        log(&app, fixture.two_mg, 200).await;
+        log(&app, fixture.four_mg, 100).await;
+
+        let (_, body) = app.get(&format!("/api/snapshot?substance={}", fixture.alpha)).await;
+        let marks = body["series"]["substances"][0]["marks"].as_array().unwrap();
+        assert_eq!(marks.len(), 2);
+        // Oldest first, as the doses were read, and 4 mg is the larger half.
+        assert_eq!(marks[0]["large"], false);
+        assert_eq!(marks[1]["large"], true);
+    }
+
+    #[sqlx::test]
+    async fn a_dose_older_than_the_window_leaves_no_mark(db: PgPool) {
+        let app = TestApp::new(db).await;
+        let fixture = app.fixture().await;
+        log(&app, fixture.two_mg, 25 * 60).await;
+        log(&app, fixture.two_mg, 30).await;
+
+        let (_, body) = app.get(&format!("/api/snapshot?substance={}", fixture.alpha)).await;
+        let marks = body["series"]["substances"][0]["marks"].as_array().unwrap();
+        assert_eq!(marks.len(), 1);
     }
 
     #[test]

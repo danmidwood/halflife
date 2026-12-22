@@ -46,11 +46,16 @@ export type Product = {
 
 export type Catalog = { substances: Substance[]; products: Product[] };
 
+/** One dose, where the chart draws its tick. `large` is the server's
+ *  comparison against the median dose in the window, not ours. */
+export type Mark = { at: string; large: boolean };
+
 export type SubstanceSeries = {
   substance_id: string;
   amount_mg: number[];
   concentration_ng_per_ml: (number | null)[];
   effect_percent: (number | null)[];
+  marks: Mark[];
 };
 
 export type Series = {

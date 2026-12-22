@@ -35,6 +35,18 @@ const SCENES = {
     await tap(page, ".value");
   },
 
+  // Held mid-drag rather than released: letting go springs the window
+  // back to now, so a screenshot after that would show nothing new.
+  ahead: async (page) => {
+    const chart = await page.waitForSelector("canvas");
+    const box = await chart.boundingBox();
+    const middle = box.y + box.height / 2;
+    await page.mouse.move(box.x + box.width - 20, middle);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 30, middle, { steps: 12 });
+    await new Promise((resolve) => setTimeout(resolve, 150));
+  },
+
   sheet: async (page) => {
     await tap(page, ".opener");
     await page.waitForSelector(".sheet");

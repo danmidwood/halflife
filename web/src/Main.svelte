@@ -1,7 +1,15 @@
 <script lang="ts">
+  import Chart from "./Chart.svelte";
   import DoseSheet from "./DoseSheet.svelte";
   import { caption, headline, nextView, shade, since, unitLabel, fromMg } from "./lib/format";
-  import { app, currentChoice, currentSubstance, cycleSubstance, logDose } from "./lib/store.svelte";
+  import {
+    app,
+    currentChoice,
+    currentSubstance,
+    cycleSubstance,
+    logDose,
+    pickSubstance,
+  } from "./lib/store.svelte";
 
   let sheetOpen = $state(false);
 
@@ -80,6 +88,16 @@
     </span>
   </span>
 </button>
+
+{#if app.snapshot && app.catalog}
+  <Chart
+    series={app.snapshot.series}
+    substances={app.catalog.substances}
+    substanceId={app.snapshot.substance_id}
+    view={app.view}
+    onpick={pickSubstance}
+  />
+{/if}
 
 <div class="spacer"></div>
 

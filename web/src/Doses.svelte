@@ -7,7 +7,16 @@
 
   import type { Dose } from "./lib/api";
   import { amountLabel, doseTime } from "./lib/format";
-  import { app, correctDose, loadOlderDoses, removeDose, showMain } from "./lib/store.svelte";
+  import type { LoggedDose } from "./lib/queue";
+  import {
+    app,
+    correctDose,
+    loadOlderDoses,
+    removeDose,
+    showMain,
+    stale,
+    variantById,
+  } from "./lib/store.svelte";
 
   /** The dose whose row is open, and the time being typed into it. */
   let editing = $state<string | null>(null);
@@ -18,6 +27,35 @@
   /** Fixed while the screen is open: "Yesterday" shouldn't change under
    *  a finger mid-correction. */
   const now = new Date();
+
+  /** A dose still in the queue, described from the catalog so it reads
+   *  like any other row. Nothing here is worked out: the product, the
+   *  size and the time are all things this device already wrote down. */
+  function unsentRow(unsent: LoggedDose): Dose | null {
+    const found = variantById(unsent.variant_id);
+    if (!found) return null;
+    return {
+      id: unsent.id,
+      taken_at: unsent.taken_at,
+      received_at: unsent.taken_at,
+      product_id: found.product.id,
+      product_name: found.product.name,
+      variant_id: found.variant.id,
+      variant_name: found.variant.name,
+      amounts: found.variant.amounts,
+    };
+  }
+
+  const waiting = $derived(new Set(app.pending.map((unsent) => unsent.id)));
+
+  /** The queue and the server's list, in one list in time order. A dose
+   *  that has just been accepted can briefly be in both. */
+  const rows = $derived(
+    [
+      ...app.pending.map(unsentRow).filter((dose) => dose !== null),
+      ...app.doses.filter((dose) => !waiting.has(dose.id)),
+    ].sort((a, b) => b.taken_at.localeCompare(a.taken_at)),
+  );
 
   function open(dose: Dose) {
     confirming = null;
@@ -70,11 +108,18 @@
   <h1>Recent doses</h1>
 </header>
 
-{#if app.doses.length === 0}
+{#if stale()}
+  <p class="hint">
+    {app.signedOut ? "Signed out" : "Offline"}, so this is the list as this device last saw it.
+    Corrections and deletions are queued with the doses.
+  </p>
+{/if}
+
+{#if rows.length === 0}
   <p class="nothing">Nothing logged yet.</p>
 {:else}
   <ul>
-    {#each app.doses as dose (dose.id)}
+    {#each rows as dose (dose.id)}
       <li class="tile">
         <button class="row" onclick={() => open(dose)} aria-expanded={editing === dose.id}>
           <span class="dots">
@@ -83,7 +128,12 @@
             {/each}
           </span>
           <span class="what">
-            <span class="when">{doseTime(dose.taken_at, now)}</span>
+            <span class="when">
+              {doseTime(dose.taken_at, now)}
+              {#if waiting.has(dose.id)}
+                <span class="unsent">waiting to send</span>
+              {/if}
+            </span>
             <span class="detail">{dose.product_name} · {contents(dose)}</span>
           </span>
           <span class="chevron" aria-hidden="true">{editing === dose.id ? "⌄" : "›"}</span>
@@ -178,6 +228,16 @@
     font-variant-numeric: tabular-nums;
   }
 
+  /* A dose logged while offline reads as logged, because it is: the
+     only thing still to happen is the telling. */
+  .unsent {
+    font-size: 11px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+    margin-left: 6px;
+  }
+
   .detail {
     font-size: 13px;
     color: var(--ink-soft);
@@ -260,8 +320,14 @@
     font-size: 14px;
   }
 
-  .nothing {
+  .nothing,
+  .hint {
     padding: 0 var(--page);
     color: var(--ink-soft);
+  }
+
+  .hint {
+    font-size: 13px;
+    margin: 0 0 var(--gap);
   }
 </style>

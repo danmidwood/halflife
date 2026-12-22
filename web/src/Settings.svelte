@@ -6,7 +6,7 @@
 
   import SubstanceEditor from "./SubstanceEditor.svelte";
   import { dateTime } from "./lib/format";
-  import { addWeight, app, removeWeight, showMain } from "./lib/store.svelte";
+  import { addWeight, app, removeWeight, showMain, stale } from "./lib/store.svelte";
 
   /** Which substance is open, or "new" while one is being added. */
   let open = $state<string | "new" | null>(app.substanceId);
@@ -41,6 +41,15 @@
   <button class="back" onclick={showMain} aria-label="Back">‹</button>
   <h1>Settings</h1>
 </header>
+
+{#if stale()}
+  <!-- Logging works offline; this doesn't. A model parameter has to be
+       agreed with the server, because the server is what uses it. -->
+  <p class="warning tile">
+    {app.signedOut ? "Signed out" : "Offline"}, so nothing here can be saved yet. Doses are still
+    logged.
+  </p>
+{/if}
 
 <section>
   <h2>Weight</h2>
@@ -141,6 +150,13 @@
     text-transform: uppercase;
     color: var(--ink-soft);
     margin: var(--gap) 0 0;
+  }
+
+  .warning {
+    margin: 0 var(--page) var(--gap);
+    padding: 10px 14px;
+    font-size: 13px;
+    color: var(--ink-soft);
   }
 
   .hint {

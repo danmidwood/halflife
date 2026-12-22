@@ -67,6 +67,15 @@ const SCENES = {
     await tap(page, '[aria-label="Settings"]');
     await page.waitForSelector(".swatches");
   },
+
+  // No connection: the kept snapshot, dimmed and dated, with a dose
+  // logged into the queue in front of it. The failed requests in the
+  // console are the point of the scene, not a fault in it. Last, because
+  // the queued dose dies with the browser instead of reaching the demo.
+  offline: async (page) => {
+    await page.setOfflineMode(true);
+    await tap(page, ".log .button");
+  },
 };
 
 /** Screens longer than the phone, shot whole so nothing is cut off. */

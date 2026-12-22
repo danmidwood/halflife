@@ -1,7 +1,7 @@
 <script lang="ts">
   import Chart from "./Chart.svelte";
   import DoseSheet from "./DoseSheet.svelte";
-  import { caption, headline, nextView, shade, since, unitLabel, fromMg } from "./lib/format";
+  import { ago, caption, headline, nextView, shade, since, unitLabel, fromMg } from "./lib/format";
   import {
     app,
     currentChoice,
@@ -11,6 +11,7 @@
     pickSubstance,
     showDoses,
     showSettings,
+    stale,
   } from "./lib/store.svelte";
 
   let sheetOpen = $state(false);
@@ -44,87 +45,102 @@
   });
 </script>
 
-<header>
-  <div class="top">
-    <p class="caption">{caption(app.view)}</p>
+<!-- Dimmed together while the reading is a kept one: the log button
+     below stays bright, because logging works offline. -->
+<div class={["shown", { dimmed: stale() }]}>
+  <header>
+    <div class="top">
+      <p class="caption">{caption(app.view)}</p>
 
-    <div class="corners">
-      <!-- The way to a mistake: a dose logged twice, or at the wrong time. -->
-      <button class="corner" onclick={showDoses} aria-label="Recent doses">
-        <svg viewBox="0 0 20 20" width="19" height="19" aria-hidden="true">
-          <g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
-            <path d="M3 5h14M3 10h14M3 15h9" />
-          </g>
-        </svg>
-      </button>
+      <div class="corners">
+        <!-- The way to a mistake: a dose logged twice, or at the wrong time. -->
+        <button class="corner" onclick={showDoses} aria-label="Recent doses">
+          <svg viewBox="0 0 20 20" width="19" height="19" aria-hidden="true">
+            <g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+              <path d="M3 5h14M3 10h14M3 15h9" />
+            </g>
+          </svg>
+        </button>
 
-      <button class="corner" onclick={showSettings} aria-label="Settings">
-        <svg viewBox="0 0 20 20" width="19" height="19" aria-hidden="true">
-          <g fill="none" stroke="currentColor" stroke-width="1.5">
-            <circle cx="10" cy="10" r="2.6" />
-            <path
-              d="M10 2.2v1.6M10 16.2v1.6M17.8 10h-1.6M3.8 10H2.2M15.5 4.5l-1.1 1.1M5.6 14.4l-1.1 1.1M15.5 15.5l-1.1-1.1M5.6 5.6L4.5 4.5"
-              stroke-linecap="round"
-            />
-          </g>
-        </svg>
-      </button>
+        <button class="corner" onclick={showSettings} aria-label="Settings">
+          <svg viewBox="0 0 20 20" width="19" height="19" aria-hidden="true">
+            <g fill="none" stroke="currentColor" stroke-width="1.5">
+              <circle cx="10" cy="10" r="2.6" />
+              <path
+                d="M10 2.2v1.6M10 16.2v1.6M17.8 10h-1.6M3.8 10H2.2M15.5 4.5l-1.1 1.1M5.6 14.4l-1.1 1.1M15.5 15.5l-1.1-1.1M5.6 5.6L4.5 4.5"
+                stroke-linecap="round"
+              />
+            </g>
+          </svg>
+        </button>
+      </div>
     </div>
-  </div>
 
-  <div class="headline">
-    <button
-      class="value {size}"
-      onclick={() => (app.view = nextView(app.view))}
-      aria-label="Show the next unit"
-    >
-      {shown}
-      <span class="unit">{unitLabel(app.view, substance?.display_unit ?? "mg")}</span>
-    </button>
-
-    {#if app.snapshot}
-      <span class="pill trend">
-        <span class="dot" style:background={colour}></span>
-        {app.snapshot.trend}
-      </span>
+    {#if stale() && app.snapshot}
+      <!-- The numbers below are the last ones the server worked out, so the
+           page says so rather than letting them pass for current. -->
+      <p class="aged">
+        {app.signedOut ? "Signed out" : "Offline"} · updated {ago(app.snapshot.generated_at, now)}
+        {#if app.pending.length > 0}
+          · {app.pending.length} waiting to send
+        {/if}
+      </p>
     {/if}
-  </div>
-</header>
 
-<!-- Tapping anywhere on the stats moves to the next substance, which is
-     how NicTak switched too. -->
-<button
-  class="stats"
-  onclick={cycleSubstance}
-  aria-label="Show the next substance{substance ? `, currently ${substance.name}` : ''}"
->
-  <span class="tile stat">
-    <span class="caption">Since last</span>
-    <span class="figure">{since(app.snapshot?.last_dose_at ?? null, now)}</span>
-  </span>
-  <span class="tile stat">
-    <span class="caption">Doses</span>
-    <span class="figure">{app.snapshot?.today.doses ?? "—"}</span>
-  </span>
-  <span class="tile stat">
-    <span class="caption">Total</span>
-    <span class="figure">
-      {app.snapshot
-        ? fromMg(app.snapshot.today.total_mg, substance?.display_unit ?? "mg").toFixed(1)
-        : "—"}
+    <div class="headline">
+      <button
+        class="value {size}"
+        onclick={() => (app.view = nextView(app.view))}
+        aria-label="Show the next unit"
+      >
+        {shown}
+        <span class="unit">{unitLabel(app.view, substance?.display_unit ?? "mg")}</span>
+      </button>
+
+      {#if app.snapshot}
+        <span class="pill trend">
+          <span class="dot" style:background={colour}></span>
+          {app.snapshot.trend}
+        </span>
+      {/if}
+    </div>
+  </header>
+
+  <!-- Tapping anywhere on the stats moves to the next substance, which is
+       how NicTak switched too. -->
+  <button
+    class="stats"
+    onclick={cycleSubstance}
+    aria-label="Show the next substance{substance ? `, currently ${substance.name}` : ''}"
+  >
+    <span class="tile stat">
+      <span class="caption">Since last</span>
+      <span class="figure">{since(app.snapshot?.last_dose_at ?? null, now)}</span>
     </span>
-  </span>
-</button>
+    <span class="tile stat">
+      <span class="caption">Doses</span>
+      <span class="figure">{app.snapshot?.today.doses ?? "—"}</span>
+    </span>
+    <span class="tile stat">
+      <span class="caption">Total</span>
+      <span class="figure">
+        {app.snapshot
+          ? fromMg(app.snapshot.today.total_mg, substance?.display_unit ?? "mg").toFixed(1)
+          : "—"}
+      </span>
+    </span>
+  </button>
 
-{#if app.snapshot && app.catalog}
-  <Chart
-    series={app.snapshot.series}
-    substances={app.catalog.substances}
-    substanceId={app.snapshot.substance_id}
-    view={app.view}
-    onpick={pickSubstance}
-  />
-{/if}
+  {#if app.snapshot && app.catalog}
+    <Chart
+      series={app.snapshot.series}
+      substances={app.catalog.substances}
+      substanceId={app.snapshot.substance_id}
+      view={app.view}
+      onpick={pickSubstance}
+    />
+  {/if}
+</div>
 
 <div class="spacer"></div>
 
@@ -160,6 +176,16 @@
 <style>
   header {
     padding: 8px var(--page) 0;
+  }
+
+  .dimmed {
+    opacity: 0.55;
+  }
+
+  .aged {
+    font-size: 13px;
+    color: var(--ink-soft);
+    margin: 2px 0 0;
   }
 
   .top {

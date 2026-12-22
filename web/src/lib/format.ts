@@ -66,6 +66,13 @@ export function since(iso: string | null, now: Date = new Date()): string {
   return `${hours}h ${String(minutes % 60).padStart(2, "0")}m`;
 }
 
+/** "just now", "41m ago": how old what's on screen is, for when it isn't
+ *  being refreshed. */
+export function ago(iso: string | null, now: Date = new Date()): string {
+  const passed = since(iso, now);
+  return passed === "just now" || passed === "—" ? passed : `${passed} ago`;
+}
+
 /** A dose's own time, for the recent list: "09:57" today, "Mon 09:57"
  *  this week, "21 Dec 09:57" before that. */
 export function doseTime(iso: string, now: Date = new Date()): string {

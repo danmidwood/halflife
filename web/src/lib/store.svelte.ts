@@ -17,7 +17,9 @@ import {
   type Variant,
   type Weight,
 } from "./api";
+import { keep, kept } from "./db";
 import type { View } from "./format";
+import { amendDose, cancelDose, enqueue, flush, pendingDoses, type LoggedDose } from "./queue";
 
 /** Which variant was last used for each substance, so the log button is
  *  ready with the right one. Kept on the device, not the server: it is a
@@ -41,6 +43,11 @@ export const app = $state({
   /** A 401. Treated as being offline: a prompt is shown, nothing is
    *  blocked. */
   signedOut: false,
+  /** No network at all. Like a lapsed session, it is a state the app
+   *  shows and works in, not an error. */
+  offline: false,
+  /** Doses logged on this device that the server hasn't taken yet. */
+  pending: [] as LoggedDose[],
   /** Anything else that went wrong, shown and then dismissed. */
   error: null as string | null,
   loading: true,
@@ -68,9 +75,12 @@ async function attempt<T>(work: () => Promise<T>): Promise<T | null> {
   try {
     const result = await work();
     app.signedOut = false;
+    app.offline = false;
     return result;
   } catch (error) {
-    if (error instanceof ApiError && error.signedOut) {
+    if (error instanceof ApiError && error.unreachable) {
+      app.offline = true;
+    } else if (error instanceof ApiError && error.signedOut) {
       app.signedOut = true;
     } else if (error instanceof ApiError) {
       app.error = error.message;
@@ -81,14 +91,57 @@ async function attempt<T>(work: () => Promise<T>): Promise<T | null> {
   }
 }
 
+/** True while what is on screen came from storage rather than from the
+ *  server just now: the main page dims it and says how old it is. */
+export function stale() {
+  return app.offline || app.signedOut;
+}
+
+/** Sends what is queued, and brings the app's idea of the connection
+ *  into line with what happened. */
+export async function sync() {
+  const result = await flush();
+  app.pending = await pendingDoses();
+  if (result.stopped === "network") app.offline = true;
+  if (result.stopped === "signed-out") app.signedOut = true;
+  if (result.stopped === "server") app.error = result.message;
+  if (result.refused.length > 0) app.error = result.refused[0];
+  return result;
+}
+
 export async function load() {
   app.loading = true;
+  // Whatever the device already has goes on screen first, so an app
+  // opened in a lift shows the last reading instead of a spinner.
+  if (await showKept()) app.loading = false;
+  app.pending = await pendingDoses();
+
+  await sync();
   const catalog = await attempt(() => api.catalog());
-  if (catalog) app.catalog = catalog;
+  if (catalog) {
+    app.catalog = catalog;
+    await keep("catalog", catalog);
+  }
   // An empty catalog has no snapshot to ask for; the setup screen is what
   // that account needs, not an error.
   if ((app.catalog?.substances.length ?? 0) > 0) await refresh();
   app.loading = false;
+}
+
+/** The catalog and the last snapshot, from this device's own storage.
+ *  False when there is nothing kept yet, which is a first run. */
+async function showKept(): Promise<boolean> {
+  const catalog = await kept<Catalog>("catalog");
+  if (!catalog) return false;
+  app.catalog = catalog;
+
+  const last = await kept<string>("substance");
+  const snapshot = last ? await kept<Snapshot>(`snapshot:${last}`) : null;
+  if (snapshot) {
+    app.snapshot = snapshot;
+    app.substanceId = snapshot.substance_id;
+  }
+  return true;
 }
 
 export async function refresh() {
@@ -97,7 +150,20 @@ export async function refresh() {
     app.snapshot = snapshot;
     // The server picks for us on a cold start; follow its choice.
     app.substanceId = snapshot.substance_id;
+    await keep(`snapshot:${snapshot.substance_id}`, snapshot);
+    await keep("substance", snapshot.substance_id);
+    return;
   }
+
+  // Nothing came back, so the screen keeps what it has. If that is a
+  // different substance from the one just chosen, the kept copy of this
+  // one is the honest thing to show; without one, the choice can't be
+  // honoured at all, because only the server can work it out.
+  const chosen = app.substanceId;
+  if (!chosen || !app.snapshot || chosen === app.snapshot.substance_id) return;
+  const cached = await kept<Snapshot>(`snapshot:${chosen}`);
+  if (cached) app.snapshot = cached;
+  else app.substanceId = app.snapshot.substance_id;
 }
 
 /** How many doses a page of the list holds. Enough that a day or two of
@@ -105,12 +171,23 @@ export async function refresh() {
 const PAGE = 50;
 
 /** The list is fetched afresh whenever the screen opens, so a correction
- *  made on another device shows up. */
+ *  made on another device shows up. Offline, the copy this device last
+ *  saw stands in: without it the screen would show only what is queued,
+ *  and a dose logged an hour ago couldn't be deleted. */
 export async function loadDoses() {
   const page = await attempt(() => api.doses(PAGE));
   if (page) {
     app.doses = page;
     app.olderDoses = page.length === PAGE;
+    await keep("doses", page);
+    return;
+  }
+
+  if (app.doses.length > 0) return;
+  const last = await kept<Dose[]>("doses");
+  if (last) {
+    app.doses = last;
+    app.olderDoses = false;
   }
 }
 
@@ -124,22 +201,37 @@ export async function loadOlderDoses() {
   }
 }
 
-/** Moving a dose in time changes the level, so the snapshot follows it. */
+/** Moving a dose in time changes the level, so the snapshot follows it.
+ *
+ *  The row moves straight away, because the list is the user's own record
+ *  of what they did and shouldn't wait on a network. A dose still in the
+ *  queue is moved there instead: the server has never heard of it. */
 export async function correctDose(id: string, takenAt: string) {
-  const corrected = await attempt(() => api.correctDose(id, takenAt));
-  if (!corrected) return;
   app.doses = app.doses
-    .map((dose) => (dose.id === id ? corrected : dose))
+    .map((dose) => (dose.id === id ? { ...dose, taken_at: takenAt } : dose))
     .sort((a, b) => b.taken_at.localeCompare(a.taken_at));
-  await refresh();
+
+  if (!(await amendDose(id, takenAt))) await enqueue({ kind: "correct", id, taken_at: takenAt });
+  await afterWriting();
 }
 
-/** A deletion can't report success through `attempt`, which answers with
- *  nothing either way, so the list is read back rather than guessed at. */
+/** A dose that was never sent is simply dropped from the queue. One the
+ *  server has is deleted there. */
 export async function removeDose(id: string) {
-  await attempt(() => api.deleteDose(id));
+  app.doses = app.doses.filter((dose) => dose.id !== id);
+
+  if (!(await cancelDose(id))) await enqueue({ kind: "delete", id });
+  await afterWriting();
+}
+
+/** Send what is queued, then read back what the server now holds. While
+ *  offline both are no-ops, and the screen keeps what it was shown. */
+async function afterWriting() {
+  await sync();
   await loadDoses();
   await refresh();
+  // Including the edit just made, which offline is the only record of it.
+  await keep("doses", $state.snapshot(app.doses));
 }
 
 export async function showDoses() {
@@ -182,7 +274,10 @@ export async function removeWeight(id: string) {
 async function afterCatalogEdit<T>(saved: T | null): Promise<T | null> {
   if (saved === null) return null;
   const catalog = await attempt(() => api.catalog());
-  if (catalog) app.catalog = catalog;
+  if (catalog) {
+    app.catalog = catalog;
+    await keep("catalog", catalog);
+  }
   await refresh();
   return saved;
 }
@@ -250,6 +345,16 @@ export function productsFor(substanceId: string | null): Product[] {
   );
 }
 
+/** The product and size a logged dose refers to, for a dose that is
+ *  still in the queue and so has no row from the server to describe it. */
+export function variantById(variantId: string): { product: Product; variant: Variant } | null {
+  for (const product of app.catalog?.products ?? []) {
+    const variant = product.variants.find((candidate) => candidate.id === variantId);
+    if (variant) return { product, variant };
+  }
+  return null;
+}
+
 export function variantsOf(product: Product | null): Variant[] {
   return product?.variants.filter((variant) => !variant.archived) ?? [];
 }
@@ -289,7 +394,11 @@ export async function logDose() {
   app.justLogged = true;
   setTimeout(() => (app.justLogged = false), 600);
 
-  await attempt(() => api.logDose(dose));
+  // The queue first, then the network. A tap that reached this line is
+  // logged, whatever the connection or the session is doing.
+  await enqueue({ kind: "log", dose });
+  app.pending = await pendingDoses();
+  await sync();
   await refresh();
 }
 
@@ -303,15 +412,26 @@ export function signIn() {
   window.location.href = "/auth/login";
 }
 
-/** Keeps the snapshot from going stale while the page sits open. */
-export function startRefreshing() {
+/** Keeps the snapshot from going stale while the page sits open, and
+ *  gives the queue its chances to drain: coming back to the foreground
+ *  and hearing that the network is back are both moments worth a try. */
+export function startSyncing() {
   const tick = () => {
-    if (document.visibilityState === "visible") void refresh();
+    if (document.visibilityState !== "visible") return;
+    void sync().then(refresh);
   };
+  // Losing the connection is worth showing at once, rather than at the
+  // next request that fails.
+  const lost = () => (app.offline = true);
+
   const timer = setInterval(tick, 60_000);
   document.addEventListener("visibilitychange", tick);
+  window.addEventListener("online", tick);
+  window.addEventListener("offline", lost);
   return () => {
     clearInterval(timer);
     document.removeEventListener("visibilitychange", tick);
+    window.removeEventListener("online", tick);
+    window.removeEventListener("offline", lost);
   };
 }

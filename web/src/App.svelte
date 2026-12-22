@@ -2,19 +2,30 @@
   import Doses from "./Doses.svelte";
   import Main from "./Main.svelte";
   import Settings from "./Settings.svelte";
-  import { app, dismissError, load, signIn, startRefreshing } from "./lib/store.svelte";
+  import { app, dismissError, load, signIn, stale, startSyncing } from "./lib/store.svelte";
 
   $effect(() => {
     void load();
-    return startRefreshing();
+    return startSyncing();
   });
 
   const empty = $derived(app.catalog !== null && app.catalog.substances.length === 0);
+  /** Offline on a device that has never had a catalog: there is nothing
+   *  to show and nothing to log with, which is worth saying plainly. */
+  const nothingKept = $derived(app.catalog === null && stale());
 </script>
 
 <main>
   {#if app.loading}
     <p class="middle">Loading…</p>
+  {:else if nothingKept}
+    <div class="middle">
+      <h1>{app.signedOut ? "Signed out" : "No connection"}</h1>
+      <p>
+        Nothing has been kept on this device yet, so there is nothing to show until it can reach
+        the server.
+      </p>
+    </div>
   {:else if empty}
     <!-- A new account starts with nothing: this is a setup screen, not a
          failure. -->

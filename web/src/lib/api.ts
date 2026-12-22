@@ -90,14 +90,20 @@ export type Dose = {
 
 export type Weight = { id: string; measured_at: string; kg: number };
 
-/** A request that failed. `signedOut` is the one the caller treats as
- *  being offline rather than as an error: logging carries on regardless. */
+/** A request that failed. The two the caller doesn't treat as errors are
+ *  `unreachable` and `signedOut`: both mean offline, and logging carries
+ *  on regardless of either. */
 export class ApiError extends Error {
   constructor(
     readonly status: number,
     message: string,
   ) {
     super(message);
+  }
+
+  /** Status 0: the request never got an answer at all. */
+  get unreachable() {
+    return this.status === 0;
   }
 
   get signedOut() {

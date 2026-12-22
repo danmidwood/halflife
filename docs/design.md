@@ -278,14 +278,29 @@ corrects it. Both are writes a client may replay after a lost response.
 
 - **Precached:** the service worker precaches the app shell.
 - **Stored in IndexedDB:** the catalog, the last snapshot per substance,
-  and an ordered queue of writes (log, delete, time correction).
+  the last page of the recent-doses list, and an ordered queue of writes
+  (log, delete, time correction). The list is kept so that a dose logged
+  an hour ago can still be deleted from a train, which is where a
+  mistaken one tends to be noticed.
 - **Logging:** a dose is written to the queue first, then sent. The queue
   is flushed on app start, when the app returns to the foreground, on the
   `online` event, and after each new entry. Background Sync isn't relied
   on, because iOS doesn't support it.
+- **Draining the queue:** a write is dropped once the server has it. One
+  the server refuses for good (any `4xx` that isn't a `401`) is dropped
+  too, with its sentence shown, because a refusal that would be the same
+  next time can only block everything behind it. A `404` on a correction
+  or a deletion is silent: the dose is already gone, which is what was
+  wanted. Nothing is dropped for a reason that might not be there next
+  time: no network, no session, or a `5xx`.
 - **Offline view:** the main page shows the last snapshot dimmed, with its
   age and the number of queued doses.
-- **Online-only:** catalog editing.
+- **A queued dose in the list:** it appears in the recent-doses list like
+  any other, marked as waiting to send, and it can be corrected or deleted
+  there. Both edit the queue rather than sending anything, so a dose the
+  server has never heard of is never corrected on it.
+- **Online-only:** catalog editing. The settings screen says so while
+  offline rather than failing a save silently.
 - **Expired session:** treated as offline, not as an error. A `401` from
   any request puts the app into offline mode:
   - the queue is kept and logging carries on into it, exactly as without a

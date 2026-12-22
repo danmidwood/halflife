@@ -358,8 +358,25 @@ A multi-stage `Dockerfile`:
 2. Cargo builds the server.
 3. A slim runtime image holds the binary and the static files.
 
-A GitHub Actions workflow builds on a version tag and pushes to GHCR. The
-host pins the image by tag and digest, like every other container it runs.
+Two GitHub Actions workflows. **CI** runs on every push and pull request:
+the server's formatting, lints and tests against a real Postgres, the
+frontend's type-check and build, and a build of the image that isn't
+pushed, so a broken `Dockerfile` is found before a release rather than
+during one.
+
+**Release** runs on a `v*` tag. It calls CI first, so nothing is
+published that hasn't passed it; refuses a tag that disagrees with the
+crate's version, because that version is what the `build_info` metric
+reports; builds `linux/amd64` only, since emulated arm64 is a long build
+and nothing needs it; and pushes one immutable tag to GHCR. No `latest`
+and no `0.2`: the host pins the image by tag and digest, like every other
+container it runs, so a tag that moves would only be a way to deploy
+something nobody chose. The run's summary prints the line to pin.
+
+The host's own side of the deployment — the reverse proxy, the OIDC
+client, the scrape job and the alert rules, the database container and
+the backup — is configuration, and lives in the host's repository rather
+than this one.
 
 ## Importing from NicTak
 

@@ -46,3 +46,22 @@ what `STATIC_DIR` points at.
 
 The toolchain can live in a container instead of on the host: see
 [`dev/README.md`](dev/README.md).
+
+## Releasing
+
+A release is a tag. Set the version in `server/Cargo.toml`, commit it,
+then:
+
+```
+git tag v0.2.0 && git push origin v0.2.0
+```
+
+The release workflow runs the tests, refuses the tag if it disagrees with
+the crate's version, builds the image and pushes it to this repository's
+GHCR package as `ghcr.io/<owner>/halflife:0.2.0`. The run's summary prints
+the `tag@digest` line to deploy; nothing is published as `latest`, because
+what runs somewhere should be a thing someone chose.
+
+The first release creates the package as private. Make it public once, in
+the package's settings on GitHub, if the host is to pull it without
+credentials.

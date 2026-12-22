@@ -1,0 +1,78 @@
+# A release is a tag. Pushing `v0.2.0` runs the tests, builds the image
+# and pushes it to this repository's GHCR package, and prints the line to
+# pin on the host.
+
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    uses: ./.github/workflows/ci.yml
+
+  image:
+    needs: tests
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - uses: actions/checkout@v7
+
+      # The version in the image's `build_info` metric comes from the
+      # crate, so a tag that disagrees with it would make the metric lie.
+      - name: The tag and the crate version have to agree
+        run: |
+          crate=$(sed -n '0,/^version = /s/^version = "\(.*\)"/\1/p' server/Cargo.toml)
+          tag=${GITHUB_REF_NAME#v}
+          if [ "$crate" != "$tag" ]; then
+            echo "tag says $tag, server/Cargo.toml says $crate" >&2
+            exit 1
+          fi
+
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/${{ github.repository }}
+          # One immutable tag per release, and no `latest` or `0.2`:
+          # the host pins a digest, so a tag that moves would only be a
+          # way to deploy something nobody chose.
+          tags: type=semver,pattern={{version}}
+
+      - id: build
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: true
+          # One architecture, because arm64 under emulation is a long
+          # build and nothing needs it yet. Add linux/arm64 here when
+          # something does.
+          platforms: linux/amd64
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: What to pin
+        run: |
+          {
+            echo "### Deploy this"
+            echo
+            echo '```'
+            echo "ghcr.io/${{ github.repository }}:${GITHUB_REF_NAME#v}@${{ steps.build.outputs.digest }}"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

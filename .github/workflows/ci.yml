@@ -1,0 +1,90 @@
+# Every push and every pull request, and the first half of a release: the
+# release workflow calls this one, so nothing is published that hasn't
+# been through it.
+
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  server:
+    runs-on: ubuntu-latest
+
+    services:
+      # The model's tests are pure, but everything around them talks to a
+      # real database: `sqlx::test` makes a throwaway one per test.
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    env:
+      DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
+
+    steps:
+      - uses: actions/checkout@v7
+
+      # Pinned, and kept in step with the Dockerfile's rust image: a
+      # compiler that agrees with the release build is the point of this.
+      - run: rustup toolchain install 1.98.1 --profile minimal --component rustfmt,clippy
+      - run: rustup default 1.98.1
+
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            server/target
+          key: cargo-${{ hashFiles('server/Cargo.lock') }}
+          restore-keys: cargo-
+
+      - run: cargo fmt --check
+        working-directory: server
+      - run: cargo clippy --all-targets --locked -- -D warnings
+        working-directory: server
+      - run: cargo test --locked
+        working-directory: server
+
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+        working-directory: web
+      - run: npm run check
+        working-directory: web
+      - run: npm run build
+        working-directory: web
+
+  # Built but not pushed, so a Dockerfile that has stopped working is
+  # found here rather than halfway through a release. The layer cache is
+  # shared with the release build, which then has little left to do.
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

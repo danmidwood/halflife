@@ -169,6 +169,16 @@ the interval, not applied on the day it was recorded. That's intended.
 deleted, so every logged dose keeps resolving to what it actually was.
 Doses themselves can be deleted.
 
+Two archives are refused, both to stop you being left unable to log
+something you take: a product that is the last active one for a substance
+still in use, and an active product's last active size. Adding the
+replacement first is always the way through. A substance a size still
+gives an amount of can't be taken out of its product either; the amount
+would have nothing left to say how it is absorbed.
+
+On a `PATCH`, a field that isn't sent is left alone, and `components` or
+`amounts` replace the whole set when they are.
+
 ## The model
 
 For one substance at time *t*, sum over every dose of it, where *A* is the
@@ -217,7 +227,7 @@ All endpoints below require a session unless marked *public*. Requests send
 | Endpoint | Purpose |
 | --- | --- |
 | `GET /api/catalog` | Substances, products, components, variants. Cached by the client for offline logging |
-| `POST/PATCH /api/substances…`, `/api/products…`, `/api/variants…` | Catalog editing |
+| `POST/PATCH /api/substances…`, `/api/products…`, `/api/variants…` | Catalog editing || `POST/PATCH /api/substances…`, `/api/products…`, `/api/variants…` | Catalog editing |
 | `POST /api/doses` | Log a dose. Idempotent by client-generated id |
 | `PATCH /api/doses/:id` | Correct `taken_at` |
 | `DELETE /api/doses/:id` | Delete |

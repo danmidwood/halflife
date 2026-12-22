@@ -12,6 +12,8 @@ use uuid::Uuid;
 
 use crate::{AppState, auth::CurrentUser, error::AppError};
 
+pub mod edit;
+
 #[derive(Serialize)]
 pub struct Catalog {
     pub substances: Vec<Substance>,

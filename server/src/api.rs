@@ -10,7 +10,7 @@ use axum::{
     http::{Method, header::CONTENT_TYPE, request::Parts},
     middleware::{self, Next},
     response::{IntoResponse, Response},
-    routing::{delete, get, patch},
+    routing::{delete, get, patch, post},
 };
 use chrono_tz::Tz;
 use serde::de::DeserializeOwned;
@@ -26,6 +26,12 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/me", get(auth::me))
         .route("/catalog", get(catalog::list))
+        .route("/substances", post(catalog::edit::add_substance))
+        .route("/substances/{id}", patch(catalog::edit::edit_substance))
+        .route("/products", post(catalog::edit::add_product))
+        .route("/products/{id}", patch(catalog::edit::edit_product))
+        .route("/variants", post(catalog::edit::add_variant))
+        .route("/variants/{id}", patch(catalog::edit::edit_variant))
         .route("/doses", get(doses::list).post(doses::log))
         .route("/doses/{id}", patch(doses::correct).delete(doses::remove))
         .route("/snapshot", get(snapshot::get))

@@ -1,6 +1,7 @@
 <script lang="ts">
   import Doses from "./Doses.svelte";
   import Main from "./Main.svelte";
+  import Settings from "./Settings.svelte";
   import { app, dismissError, load, signIn, startRefreshing } from "./lib/store.svelte";
 
   $effect(() => {
@@ -23,6 +24,8 @@
     </div>
   {:else if app.screen === "doses"}
     <Doses />
+  {:else if app.screen === "settings"}
+    <Settings />
   {:else}
     <Main />
   {/if}

@@ -62,7 +62,15 @@ const SCENES = {
     await tap(page, '[aria-label="Recent doses"]');
     await tap(page, ".row");
   },
+
+  settings: async (page) => {
+    await tap(page, '[aria-label="Settings"]');
+    await page.waitForSelector(".swatches");
+  },
 };
+
+/** Screens longer than the phone, shot whole so nothing is cut off. */
+const TALL = new Set(["doses", "correcting", "settings"]);
 
 function arg(name, fallback) {
   const at = process.argv.indexOf(`--${name}`);
@@ -109,7 +117,7 @@ try {
     await prepare(page);
 
     const file = join(out, `${name}.png`);
-    await page.screenshot({ path: file });
+    await page.screenshot({ path: file, fullPage: TALL.has(name) });
     console.log(`${file}${problems.length ? `  (${problems.length} console errors)` : ""}`);
     for (const problem of problems) console.log(`    ${problem}`);
     await page.close();

@@ -91,6 +91,22 @@ export function amountLabel(mg: number, unit: Unit): string {
   return `${text} ${unit}`;
 }
 
+/** "22 Dec, 14:33": a weight's moment, where the day is the point of it
+ *  and "today" would hide what you need to see. */
+export function dateTime(iso: string): string {
+  const at = new Date(iso);
+  const day = at.toLocaleDateString(undefined, { day: "numeric", month: "short" });
+  return `${day}, ${at.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}`;
+}
+
+/** "45 min", "1 h 30 min", "8 h": a release time as someone would say it. */
+export function duration(minutes: number): string {
+  if (minutes < 60) return `${Math.round(minutes)} min`;
+  const hours = Math.floor(minutes / 60);
+  const rest = Math.round(minutes % 60);
+  return rest === 0 ? `${hours} h` : `${hours} h ${rest} min`;
+}
+
 /** The substance's colour, see-through: the chart's fills and ticks. */
 export function alpha(hex: string, fraction: number): string {
   const value = parseInt(hex.slice(1), 16);

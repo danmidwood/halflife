@@ -10,6 +10,7 @@
     logDose,
     pickSubstance,
     showDoses,
+    showSettings,
   } from "./lib/store.svelte";
 
   let sheetOpen = $state(false);
@@ -47,14 +48,28 @@
   <div class="top">
     <p class="caption">{caption(app.view)}</p>
 
-    <!-- The way to a mistake: a dose logged twice, or at the wrong time. -->
-    <button class="corner" onclick={showDoses} aria-label="Recent doses">
-      <svg viewBox="0 0 20 20" width="19" height="19" aria-hidden="true">
-        <g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
-          <path d="M3 5h14M3 10h14M3 15h9" />
-        </g>
-      </svg>
-    </button>
+    <div class="corners">
+      <!-- The way to a mistake: a dose logged twice, or at the wrong time. -->
+      <button class="corner" onclick={showDoses} aria-label="Recent doses">
+        <svg viewBox="0 0 20 20" width="19" height="19" aria-hidden="true">
+          <g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+            <path d="M3 5h14M3 10h14M3 15h9" />
+          </g>
+        </svg>
+      </button>
+
+      <button class="corner" onclick={showSettings} aria-label="Settings">
+        <svg viewBox="0 0 20 20" width="19" height="19" aria-hidden="true">
+          <g fill="none" stroke="currentColor" stroke-width="1.5">
+            <circle cx="10" cy="10" r="2.6" />
+            <path
+              d="M10 2.2v1.6M10 16.2v1.6M17.8 10h-1.6M3.8 10H2.2M15.5 4.5l-1.1 1.1M5.6 14.4l-1.1 1.1M15.5 15.5l-1.1-1.1M5.6 5.6L4.5 4.5"
+              stroke-linecap="round"
+            />
+          </g>
+        </svg>
+      </button>
+    </div>
   </div>
 
   <div class="headline">
@@ -152,6 +167,11 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--gap);
+  }
+
+  .corners {
+    display: flex;
+    gap: 2px;
   }
 
   .corner {

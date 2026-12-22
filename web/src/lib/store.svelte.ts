@@ -4,7 +4,19 @@
 // read these fields and call these functions, and none of them talks to the
 // server directly.
 
-import { ApiError, api, type Catalog, type Dose, type Product, type Snapshot, type Variant } from "./api";
+import {
+  ApiError,
+  api,
+  type Amount,
+  type Catalog,
+  type Component,
+  type Dose,
+  type Product,
+  type Snapshot,
+  type Substance,
+  type Variant,
+  type Weight,
+} from "./api";
 import type { View } from "./format";
 
 /** Which variant was last used for each substance, so the log button is
@@ -24,6 +36,8 @@ export const app = $state({
   doses: [] as Dose[],
   /** Whether the last page came back full, so there may be more behind it. */
   olderDoses: false,
+  /** The body weight history, oldest first, for the settings screen. */
+  weights: [] as Weight[],
   /** A 401. Treated as being offline: a prompt is shown, nothing is
    *  blocked. */
   signedOut: false,
@@ -135,6 +149,72 @@ export async function showDoses() {
 
 export function showMain() {
   app.screen = "main";
+}
+
+export async function showSettings() {
+  app.screen = "settings";
+  await loadWeights();
+}
+
+export async function loadWeights() {
+  const weights = await attempt(() => api.weights());
+  if (weights) app.weights = weights;
+}
+
+/** A weight changes every concentration the model has ever worked out,
+ *  past ones included, so the snapshot is read back after it. */
+export async function addWeight(measuredAt: string, kg: number) {
+  const added = await attempt(() => api.addWeight(measuredAt, kg));
+  if (!added) return;
+  await loadWeights();
+  await refresh();
+}
+
+export async function removeWeight(id: string) {
+  await attempt(() => api.deleteWeight(id));
+  await loadWeights();
+  await refresh();
+}
+
+/** Every catalog edit ends the same way. A parameter of the model moves
+ *  every number on the main page, so both are read back from the server
+ *  rather than patched up here. */
+async function afterCatalogEdit<T>(saved: T | null): Promise<T | null> {
+  if (saved === null) return null;
+  const catalog = await attempt(() => api.catalog());
+  if (catalog) app.catalog = catalog;
+  await refresh();
+  return saved;
+}
+
+export async function addSubstance(substance: Partial<Substance>) {
+  return afterCatalogEdit(await attempt(() => api.addSubstance(substance)));
+}
+
+export async function editSubstance(id: string, edit: Partial<Substance>) {
+  return afterCatalogEdit(await attempt(() => api.editSubstance(id, edit)));
+}
+
+export async function addProduct(product: { name: string; components: Component[] }) {
+  return afterCatalogEdit(await attempt(() => api.addProduct(product)));
+}
+
+export async function editProduct(
+  id: string,
+  edit: { name?: string; archived?: boolean; components?: Component[] },
+) {
+  return afterCatalogEdit(await attempt(() => api.editProduct(id, edit)));
+}
+
+export async function addVariant(variant: { product_id: string; name: string; amounts: Amount[] }) {
+  return afterCatalogEdit(await attempt(() => api.addVariant(variant)));
+}
+
+export async function editVariant(
+  id: string,
+  edit: { name?: string; archived?: boolean; amounts?: Amount[] },
+) {
+  return afterCatalogEdit(await attempt(() => api.editVariant(id, edit)));
 }
 
 /** The substances worth cycling through: the ones still in use. */

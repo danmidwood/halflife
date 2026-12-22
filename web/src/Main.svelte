@@ -18,6 +18,13 @@
     return snapshot.concentration_ng_per_ml;
   });
 
+  const shown = $derived(headline(value, app.view, substance?.display_unit ?? "mg"));
+
+  // 52px only fits a short number beside the unit and the trend pill, and a
+  // long one used to push the unit onto a line of its own. Step the number
+  // down instead, so the header keeps its shape whatever the reading is.
+  const size = $derived(shown.length > 9 ? "small" : shown.length > 6 ? "medium" : "large");
+
   // Recomputed every minute by the ticking clock, so "41m" stays honest
   // between refreshes.
   let now = $state(new Date());
@@ -32,11 +39,11 @@
 
   <div class="headline">
     <button
-      class="value"
+      class="value {size}"
       onclick={() => (app.view = nextView(app.view))}
       aria-label="Show the next unit"
     >
-      {headline(value, app.view, substance?.display_unit ?? "mg")}
+      {shown}
       <span class="unit">{unitLabel(app.view, substance?.display_unit ?? "mg")}</span>
     </button>
 
@@ -118,12 +125,25 @@
   }
 
   .value {
-    font-size: 52px;
     font-weight: 600;
     letter-spacing: -0.02em;
     line-height: 1.1;
     font-variant-numeric: tabular-nums;
     text-align: left;
+    /* The unit reads as part of the number, so it never wraps away from it. */
+    white-space: nowrap;
+  }
+
+  .value.large {
+    font-size: 52px;
+  }
+
+  .value.medium {
+    font-size: 40px;
+  }
+
+  .value.small {
+    font-size: 32px;
   }
 
   .unit {

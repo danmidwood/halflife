@@ -8,13 +8,16 @@ FROM rust:1.98-slim-trixie
 ARG UID=1000
 
 # cmake and clang are here so a crate that wants them to build aws-lc-rs
-# doesn't stop work later. Postgres comes from the PostgreSQL project's own
+# doesn't stop work later. Chromium is here headless, to screenshot the
+# frontend from inside the container: there is no browser on the host side
+# of this setup, and a phone-shaped page needs looking at. Postgres comes from the PostgreSQL project's own
 # repository because Debian ships 17 and the deployment runs 18.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         ca-certificates curl git gnupg openssh-client less procps \
         build-essential pkg-config cmake clang libssl-dev \
         nodejs npm \
+        chromium fonts-dejavu-core \
     && install -d /usr/share/postgresql-common/pgdg \
     && curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc \
         https://www.postgresql.org/media/keys/ACCC4CF8.asc \
@@ -29,7 +32,7 @@ RUN apt-get update \
 # Same uid as the host user, so files written to the bind-mounted repo are
 # owned by them and not by root.
 RUN useradd --create-home --uid ${UID} dev
-COPY halflife-pg /usr/local/bin/halflife-pg
+COPY halflife-pg halflife-demo /usr/local/bin/
 
 USER dev
 WORKDIR /work

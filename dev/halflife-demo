@@ -1,0 +1,96 @@
+#!/bin/sh
+# Stands up a throwaway Halflife with synthetic data, so the frontend can be
+# looked at. There is no browser on the host side of this setup; see
+# dev/README.md and web/scripts/shoot.mjs.
+#
+# The data is invented here and the database is disposable. Never point this
+# at a real export: a screenshot of real doses is personal data.
+set -eu
+
+port=8098
+db=halflife_demo
+base="http://127.0.0.1:$port"
+pidfile=$HOME/.halflife-demo.pid
+
+case "${1:-}" in
+start)
+    [ -f "$pidfile" ] && kill "$(cat "$pidfile")" 2>/dev/null || true
+    dropdb -h 127.0.0.1 -U postgres --if-exists "$db"
+    createdb -h 127.0.0.1 -U postgres "$db"
+
+    # Three substances that absorb and clear differently, dosed over the
+    # last day and a half, so every part of the chart has something in it.
+    python3 - > /tmp/halflife-demo.json <<'PYTHON'
+import json, uuid, random
+from datetime import datetime, timedelta, timezone
+
+now = datetime.now(timezone.utc)
+random.seed(7)
+
+substances = [
+    ("Alfa",    2.0,  2.6, 0.9,  0x3fd9a4, [("Lozenge", "dissolved", 50, 0.6, [2.0, 4.0]),
+                                            ("Patch",   "dissolved", 480, 1.0, [7.0])]),
+    ("Bravo",   5.0,  0.6, 3900, 0xf5a623, [("Cup",     "swallowed", 30, 0.99, [80.0, 150.0])]),
+    ("Charlie", 13.5, 0.6, 2966, 0x6fa8ff, [("Tablet",  "swallowed", 180, 0.9, [50.0, 100.0])]),
+]
+
+export = {"exportedAt": now.isoformat().replace("+00:00", "Z"), "schema": 1, "weightKg": 78.0,
+          "substances": [], "doses": []}
+
+for name, half_life, vd, ec50, tint, forms in substances:
+    sid = name.lower()
+    export["substances"].append({
+        "id": sid, "name": name, "halfLifeHours": half_life,
+        "volumeOfDistributionPerKg": vd, "ec50NgPerML": ec50, "tintHex": tint,
+        "isArchived": False,
+        "forms": [{"id": f"{sid}-{f[0].lower()}", "name": f[0], "releaseMinutes": f[2],
+                   "bioavailability": f[3], "mgOptions": f[4], "defaultMg": f[4][0],
+                   "isArchived": False, "absorption": f[1]} for f in forms],
+    })
+    # Roughly every few hours while awake, for the last 36 hours.
+    minutes = 36 * 60
+    while minutes > 0:
+        form = random.choice(forms)
+        at = now - timedelta(minutes=minutes)
+        if 7 <= at.astimezone().hour <= 23:
+            export["doses"].append({
+                "id": str(uuid.uuid4()), "time": at.isoformat().replace("+00:00", "Z"),
+                "mg": random.choice(form[4]), "substanceID": sid,
+                "formID": f"{sid}-{form[0].lower()}",
+            })
+        minutes -= random.randint(60, 240)
+
+json.dump(export, open("/dev/stdout", "w"))
+PYTHON
+
+    DATABASE_URL="postgres://postgres@127.0.0.1/$db" PUBLIC_URL="$base" \
+        OIDC_ISSUER=https://auth.invalid OIDC_CLIENT_ID=demo OIDC_CLIENT_SECRET=demo \
+        halflife import --user demo < /tmp/halflife-demo.json
+
+    token=$(python3 -c 'import secrets; print(secrets.token_hex(32))')
+    hash=$(python3 -c 'import hashlib,sys; print("\\x" + hashlib.sha256(sys.argv[1].encode()).hexdigest())' "$token")
+    psql -h 127.0.0.1 -U postgres "$db" -qAtc \
+        "INSERT INTO sessions (token_hash, user_id, expires_at)
+         SELECT '$hash', id, now() + interval '1 day' FROM users" > /dev/null
+
+    DATABASE_URL="postgres://postgres@127.0.0.1/$db" PUBLIC_URL="$base" \
+        OIDC_ISSUER=https://auth.invalid OIDC_CLIENT_ID=demo OIDC_CLIENT_SECRET=demo \
+        LISTEN_ADDR="127.0.0.1:$port" METRICS_ADDR=127.0.0.1:9198 \
+        STATIC_DIR=/work/web/dist \
+        halflife > /tmp/halflife-demo.log 2>&1 &
+    echo $! > "$pidfile"
+    sleep 2
+
+    echo "url=$base"
+    echo "cookie=$token"
+    ;;
+stop)
+    [ -f "$pidfile" ] && kill "$(cat "$pidfile")" 2>/dev/null || true
+    rm -f "$pidfile"
+    dropdb -h 127.0.0.1 -U postgres --if-exists "$db"
+    ;;
+*)
+    echo "usage: halflife-demo start|stop" >&2
+    exit 2
+    ;;
+esac

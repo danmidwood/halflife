@@ -44,3 +44,22 @@ cd server && cargo test
 ```
 
 Run `claude` and sign in once; the login lives in the volume.
+
+## Looking at the frontend
+
+There is no browser on the host side of this setup, so the container has a
+headless Chromium and screenshots itself.
+
+```
+cd web && npm install && npm run build
+halflife-demo start          # throwaway database, synthetic doses, a session
+npm run shoot -- --url <url> --cookie <cookie> --out /tmp/shots
+halflife-demo stop
+```
+
+`halflife-demo start` prints the url and cookie to pass. Its data is
+invented and its database is thrown away; screenshots of real doses are
+personal data, so keep them out of the repository.
+
+For live reloading instead, `npm run dev` serves on port 5173 and proxies
+`/api` and `/auth` to a server on 8080.

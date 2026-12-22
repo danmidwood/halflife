@@ -322,11 +322,16 @@ repository:
 docker exec -i halflife halflife import --user <oidc-subject> < export.json
 ```
 
+It's meant to run once, before the app is first used, so it creates the user
+from `OIDC_ISSUER` and the given subject. The first sign-in then finds that
+user. The whole import is one transaction, so a failed one leaves nothing
+behind.
+
 | NicTak | Halflife |
 | --- | --- |
 | Substance | Substance, with a new UUID. Half-life converted to minutes |
 | Form | Product with one component. `dissolved` or absent becomes `zero_order`, `swallowed` becomes `first_order`. `releaseMinutes` becomes `absorption_minutes` |
-| Each `mgOption` | Variant named after its amount |
+| Each `mgOption` | Variant named after its amount, with the form's default first |
 | Dose | Dose with its original UUID, matched to the variant for its form and amount. Amounts no longer offered get an archived variant |
 | `weightKg` | One body-weight entry at the export's timestamp |
 

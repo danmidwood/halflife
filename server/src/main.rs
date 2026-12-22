@@ -8,6 +8,7 @@ mod auth;
 mod config;
 mod db;
 mod error;
+mod import;
 mod routes;
 mod telemetry;
 
@@ -23,6 +24,13 @@ pub struct AppState {
 
 #[tokio::main]
 async fn main() -> Result<()> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
+        [] => {}
+        ["import", "--user", subject] => return import(subject).await,
+        _ => anyhow::bail!("usage: halflife [import --user <oidc-subject> < export.json]"),
+    }
+
     let metrics = telemetry::init()?;
     if let Err(err) = serve(metrics).await {
         // Logged as well as returned, so a startup failure reaches the JSON
@@ -31,6 +39,15 @@ async fn main() -> Result<()> {
         return Err(err);
     }
     Ok(())
+}
+
+/// Runs in the app's own container, so it uses the same configuration. The
+/// issuer in particular has to match, or sign-in would create a second user.
+async fn import(subject: &str) -> Result<()> {
+    let config = Config::from_env()?;
+    let export = serde_json::from_reader(std::io::stdin().lock()).context("reading the export from stdin")?;
+    let db = db::connect(&config.database_url).await?;
+    import::run(&db, &config.oidc.issuer, subject, &export).await
 }
 
 async fn serve(metrics: metrics_exporter_prometheus::PrometheusHandle) -> Result<()> {

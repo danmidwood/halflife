@@ -1,0 +1,18 @@
+# Personal data. The app's import reads an export from outside the repo; these
+# patterns are a second line of defence in case one is ever copied in.
+nictak-*.json
+private/
+
+# Rust
+/server/target/
+
+# Node
+node_modules/
+/web/dist/
+
+# Local environment
+.env
+.env.*
+!.env.example
+
+.DS_Store

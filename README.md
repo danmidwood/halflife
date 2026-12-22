@@ -62,6 +62,10 @@ GHCR package as `ghcr.io/<owner>/halflife:0.2.0`. The run's summary prints
 the `tag@digest` line to deploy; nothing is published as `latest`, because
 what runs somewhere should be a thing someone chose.
 
+If a tag doesn't set the workflow off — a tag pushed in the same breath
+as a change to the workflow itself sometimes doesn't — run Release from
+the Actions tab against that tag, or delete the tag and push it again.
+
 The first release creates the package as private. Make it public once, in
 the package's settings on GitHub, if the host is to pull it without
 credentials.

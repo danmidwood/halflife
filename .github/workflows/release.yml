@@ -7,6 +7,10 @@ name: Release
 on:
   push:
     tags: ["v*"]
+  # The same release, run by hand against a tag that already exists:
+  # a tag pushed in the same breath as a new workflow file doesn't
+  # always set one off, and a published image is worth a second way in.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -30,9 +34,9 @@ jobs:
       - name: The tag and the crate version have to agree
         run: |
           crate=$(sed -n '0,/^version = /s/^version = "\(.*\)"/\1/p' server/Cargo.toml)
-          tag=${GITHUB_REF_NAME#v}
-          if [ "$crate" != "$tag" ]; then
-            echo "tag says $tag, server/Cargo.toml says $crate" >&2
+          if [ "${GITHUB_REF_NAME#v}" != "$crate" ]; then
+            echo "releasing $GITHUB_REF_NAME, but server/Cargo.toml says $crate." >&2
+            echo "A release is the tag v$crate, and this workflow is run on a tag, not a branch." >&2
             exit 1
           fi
 

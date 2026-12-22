@@ -75,8 +75,9 @@ Forward-auth was the alternative. It was rejected because a PWA's
 background API calls can't follow a redirect to a login page. An expired
 proxy session would surface as unexplained fetch failures in the middle of
 flushing the offline queue. With its own session, the API answers an
-expired session with a plain `401`, which the client handles: it keeps the
-queue, shows a sign-in prompt, and resumes afterwards.
+expired session with a plain `401`. The client treats that as being
+offline: logging carries on into the queue, and a sign-in prompt is shown
+without getting in the way (see "Offline behaviour").
 
 The app shell, manifest and icons are served without a session. Offline
 mode needs them anyway, and none of them contain data.
@@ -251,8 +252,17 @@ would strand it in an offline queue.
 - **Offline view:** the main page shows the last snapshot dimmed, with its
   age and the number of queued doses.
 - **Online-only:** catalog editing.
-- **Expired session:** a `401` while flushing keeps the queue intact and
-  shows a sign-in prompt.
+- **Expired session:** treated as offline, not as an error. A `401` from
+  any request puts the app into offline mode:
+  - the queue is kept and logging carries on into it, exactly as without a
+    network;
+  - the last snapshot stays on screen, marked stale;
+  - a sign-in call to action is shown in the screen's normal flow. It
+    never covers the log button or the dose sheet, and isn't a modal.
+  
+  Signing in is a top-level navigation through the OIDC flow. The queue is
+  in IndexedDB, so it survives that. On return the app flushes the queue
+  and fetches a fresh snapshot.
 
 ## Observability
 
@@ -342,6 +352,7 @@ Dockerfile
 4. The frontend: main page (header, stats, chart with drag-ahead, log
    button, dose sheet), recent-doses list, catalog and weight editing.
 5. PWA and offline: manifest, service worker, the write queue, the stale
-   snapshot display, recovery from an expired session.
+   snapshot display, offline mode on an expired session with a
+   non-blocking sign-in prompt.
 6. Release workflow, then deploy on the host, with its wiring done in the
    host's own repository.

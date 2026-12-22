@@ -227,6 +227,9 @@ async fn add_variant(tx: &mut sqlx::PgConnection, form: &mut Imported, mg: f64, 
 }
 
 #[cfg(test)]
+mod parity;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 

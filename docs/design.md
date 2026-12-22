@@ -204,6 +204,10 @@ negligible tails still add up to something visible at the overnight trough.
 tested against closed-form results, such as a long zero-order infusion
 approaching the steady state *R / (kₑ · Vd · weight)*. Before NicTak is
 retired, it's also checked against NicTak's own output for the same log.
+That check is an ignored test (`cargo test parity -- --ignored`), given an
+export and the times of NicTak readings through environment variables. It
+prints each substance's level at those times. Its input and output are
+personal data and never enter git.
 
 ## API
 

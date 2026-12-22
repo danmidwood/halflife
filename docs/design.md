@@ -82,6 +82,14 @@ without getting in the way (see "Offline behaviour").
 The app shell, manifest and icons are served without a session. Offline
 mode needs them anyway, and none of them contain data.
 
+Discovery runs on the first sign-in rather than at startup, so the app
+still starts and serves the shell while the provider is down, and what it
+finds is kept. It includes the provider's signing keys, which a provider
+rotates whenever it likes and without telling anyone: the first sign of it
+is an ID token that won't verify. So a verification failure asks the
+provider again and verifies once more, and only a second failure is a
+failure. Restarting the container is not a sign-in procedure.
+
 ### Postgres runs in a separate container, outside this repository
 
 The operator runs Postgres. The app takes a `DATABASE_URL`, applies its

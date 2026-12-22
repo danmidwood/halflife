@@ -22,7 +22,8 @@ use openidconnect::{
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use tokio::sync::OnceCell;
+use std::sync::Arc;
+use tokio::sync::Mutex;
 use uuid::Uuid;
 
 use crate::{AppState, config::Config, error::AppError};
@@ -41,7 +42,10 @@ type Client =
 
 pub struct Oidc {
     http: reqwest::Client,
-    client: OnceCell<Client>,
+    /// What discovery produced, kept until something shows it is out of
+    /// date. The lock is held across the discovery request so that two
+    /// sign-ins at once make one of them, not two.
+    client: Mutex<Option<Arc<Client>>>,
     issuer: String,
     client_id: String,
     client_secret: String,
@@ -59,7 +63,7 @@ impl Oidc {
             .context("building the OIDC HTTP client")?;
         Ok(Self {
             http,
-            client: OnceCell::new(),
+            client: Mutex::new(None),
             issuer: config.oidc.issuer.clone(),
             client_id: config.oidc.client_id.clone(),
             client_secret: config.oidc.client_secret.clone(),
@@ -70,24 +74,44 @@ impl Oidc {
     /// Discovers the provider on first use rather than at startup. The app
     /// then starts and serves its shell, so offline logging works, even
     /// while the provider is down. Only signing in needs it.
-    async fn client(&self) -> Result<&Client, AppError> {
-        self.client
-            .get_or_try_init(|| async {
-                let issuer = IssuerUrl::new(self.issuer.clone())
-                    .map_err(|e| AppError::Internal(anyhow::anyhow!("OIDC_ISSUER is not a valid URL: {e}")))?;
-                let metadata = CoreProviderMetadata::discover_async(issuer, &self.http)
-                    .await
-                    .map_err(|e| AppError::Unavailable(format!("OIDC discovery failed: {e}")))?;
-                let redirect = RedirectUrl::new(self.redirect_url.clone())
-                    .map_err(|e| AppError::Internal(anyhow::anyhow!("bad redirect URL: {e}")))?;
-                Ok(CoreClient::from_provider_metadata(
-                    metadata,
-                    ClientId::new(self.client_id.clone()),
-                    Some(ClientSecret::new(self.client_secret.clone())),
-                )
-                .set_redirect_uri(redirect))
-            })
+    async fn client(&self) -> Result<Arc<Client>, AppError> {
+        let mut cached = self.client.lock().await;
+        if let Some(client) = cached.as_ref() {
+            return Ok(client.clone());
+        }
+        let client = Arc::new(self.discover().await?);
+        *cached = Some(client.clone());
+        Ok(client)
+    }
+
+    /// Discovery again, throwing away what was cached.
+    ///
+    /// Discovery brings back the provider's signing keys, and a provider
+    /// rotates those whenever it likes. Nothing tells us it has: the first
+    /// sign of it is an ID token that won't verify, long after the keys
+    /// were fetched. Restarting the container is not a sign-in procedure,
+    /// so a failed verification asks the provider again.
+    async fn rediscover(&self) -> Result<Arc<Client>, AppError> {
+        let mut cached = self.client.lock().await;
+        let client = Arc::new(self.discover().await?);
+        *cached = Some(client.clone());
+        Ok(client)
+    }
+
+    async fn discover(&self) -> Result<Client, AppError> {
+        let issuer = IssuerUrl::new(self.issuer.clone())
+            .map_err(|e| AppError::Internal(anyhow::anyhow!("OIDC_ISSUER is not a valid URL: {e}")))?;
+        let metadata = CoreProviderMetadata::discover_async(issuer, &self.http)
             .await
+            .map_err(|e| AppError::Unavailable(format!("OIDC discovery failed: {e}")))?;
+        let redirect = RedirectUrl::new(self.redirect_url.clone())
+            .map_err(|e| AppError::Internal(anyhow::anyhow!("bad redirect URL: {e}")))?;
+        Ok(CoreClient::from_provider_metadata(
+            metadata,
+            ClientId::new(self.client_id.clone()),
+            Some(ClientSecret::new(self.client_secret.clone())),
+        )
+        .set_redirect_uri(redirect))
     }
 }
 
@@ -154,7 +178,7 @@ pub async fn callback(
         return Err(AppError::BadRequest("this sign-in has expired; please start again".to_owned()));
     };
 
-    let client = state.oidc.client().await?;
+    let mut client = state.oidc.client().await?;
     let token = client
         .exchange_code(AuthorizationCode::new(code))
         .map_err(|e| AppError::Internal(anyhow::anyhow!("provider has no token endpoint: {e}")))?
@@ -164,9 +188,25 @@ pub async fn callback(
         .map_err(|e| AppError::Internal(anyhow::anyhow!("exchanging the authorization code: {e}")))?;
     let id_token =
         token.id_token().ok_or_else(|| AppError::Internal(anyhow::anyhow!("provider returned no ID token")))?;
-    let claims = id_token
-        .claims(&client.id_token_verifier(), &Nonce::new(nonce))
-        .map_err(|e| AppError::Internal(anyhow::anyhow!("ID token failed verification: {e}")))?;
+    // A token that won't verify is usually a token that was signed with a
+    // key we haven't got, so the provider is asked once more before this
+    // is called a failure. Nothing reaches here without a code the
+    // provider itself just exchanged, so there is nothing for a stranger
+    // to make the server do by sending rubbish.
+    let nonce = Nonce::new(nonce);
+    // Its own statement, so the verifier borrowed from the client is let
+    // go of before a second client replaces it.
+    let verified = id_token.claims(&client.id_token_verifier(), &nonce);
+    let claims = match verified {
+        Ok(claims) => claims,
+        Err(stale) => {
+            tracing::info!(error = %stale, "ID token did not verify; asking the provider for its keys again");
+            client = state.oidc.rediscover().await?;
+            id_token
+                .claims(&client.id_token_verifier(), &nonce)
+                .map_err(|e| AppError::Internal(anyhow::anyhow!("ID token failed verification: {e}")))?
+        }
+    };
 
     let subject = claims.subject().as_str();
     let display_name = claims.preferred_username().map(|u| u.as_str().to_owned());
@@ -284,7 +324,114 @@ fn session_cookie(config: &Config, token: String) -> Cookie<'static> {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use axum::{Router, extract::State, routing::get};
+
     use super::*;
+
+    /// Just enough of a provider to be discovered: the document, and the
+    /// keys it points at. It counts what was asked of it.
+    #[derive(Clone, Default)]
+    struct Provider {
+        documents: Arc<AtomicUsize>,
+        keys: Arc<AtomicUsize>,
+    }
+
+    impl Provider {
+        /// Serves on a port of the system's choosing and answers with its
+        /// own address, which discovery insists on matching.
+        async fn start() -> (Self, String) {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let issuer = format!("http://{}", listener.local_addr().unwrap());
+            let provider = Self::default();
+
+            let router = Router::new()
+                .route(
+                    "/.well-known/openid-configuration",
+                    get(|State((provider, issuer)): State<(Provider, String)>| async move {
+                        provider.documents.fetch_add(1, Ordering::SeqCst);
+                        axum::Json(serde_json::json!({
+                            "issuer": issuer,
+                            "authorization_endpoint": format!("{issuer}/authorize"),
+                            "token_endpoint": format!("{issuer}/token"),
+                            "jwks_uri": format!("{issuer}/jwks"),
+                            "response_types_supported": ["code"],
+                            "subject_types_supported": ["public"],
+                            "id_token_signing_alg_values_supported": ["RS256"],
+                        }))
+                    }),
+                )
+                .route(
+                    "/jwks",
+                    get(|State((provider, _)): State<(Provider, String)>| async move {
+                        provider.keys.fetch_add(1, Ordering::SeqCst);
+                        axum::Json(serde_json::json!({ "keys": [] }))
+                    }),
+                )
+                .with_state((provider.clone(), issuer.clone()));
+
+            tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+            (provider, issuer)
+        }
+
+        fn asked(&self) -> (usize, usize) {
+            (self.documents.load(Ordering::SeqCst), self.keys.load(Ordering::SeqCst))
+        }
+    }
+
+    fn oidc_for(issuer: &str) -> Oidc {
+        let config = Config::from_lookup(|key| {
+            match key {
+                "DATABASE_URL" => Some("postgres://nobody@127.0.0.1:1/none"),
+                "PUBLIC_URL" => Some("http://localhost:8080"),
+                "OIDC_ISSUER" => Some(issuer),
+                "OIDC_CLIENT_ID" => Some("halflife"),
+                "OIDC_CLIENT_SECRET" => Some("secret"),
+                _ => None,
+            }
+            .map(str::to_owned)
+        })
+        .unwrap();
+        Oidc::new(&config).unwrap()
+    }
+
+    #[tokio::test]
+    async fn the_provider_is_discovered_once_and_then_remembered() {
+        let (provider, issuer) = Provider::start().await;
+        let oidc = oidc_for(&issuer);
+
+        oidc.client().await.unwrap();
+        oidc.client().await.unwrap();
+
+        assert_eq!(provider.asked(), (1, 1), "a second sign-in should use what the first discovered");
+    }
+
+    /// The reason the client can be replaced at all: a provider rotates
+    /// its signing keys without telling anyone, and the copy fetched at
+    /// the first sign-in would otherwise last until the container is
+    /// restarted.
+    #[tokio::test]
+    async fn rediscovering_asks_the_provider_for_its_keys_again() {
+        let (provider, issuer) = Provider::start().await;
+        let oidc = oidc_for(&issuer);
+
+        oidc.client().await.unwrap();
+        oidc.rediscover().await.unwrap();
+        assert_eq!(provider.asked(), (2, 2));
+
+        // And the fresh one is what the next sign-in gets, without asking
+        // a third time.
+        oidc.client().await.unwrap();
+        assert_eq!(provider.asked(), (2, 2));
+    }
+
+    #[tokio::test]
+    async fn a_provider_that_cannot_be_reached_is_unavailable_not_a_crash() {
+        // Nothing is listening on this port, and discovery has to say so.
+        let error = oidc_for("http://127.0.0.1:1").client().await.unwrap_err();
+        assert!(matches!(error, AppError::Unavailable(_)), "{error:?}");
+    }
 
     #[test]
     fn tokens_are_unique_and_long() {

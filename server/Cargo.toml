@@ -1,0 +1,31 @@
+[package]
+name = "halflife"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+anyhow = "1.0.105"
+axum = { version = "0.8.9", features = ["macros"] }
+axum-extra = { version = "0.12.6", features = ["cookie"] }
+chrono = { version = "0.4.46", features = ["serde"] }
+cookie = "0.18.4"
+hex = "0.4.3"
+metrics = { version = "0.25.1", default-features = false }
+metrics-exporter-prometheus = { version = "0.19.0", default-features = false }
+openidconnect = { version = "4.1.0", default-features = false, features = ["reqwest", "rustls-tls"] }
+rand = "0.10.5"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+sha2 = "0.11.3"
+sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "postgres", "uuid", "chrono", "migrate", "macros"] }
+thiserror = "2.0.21"
+tokio = { version = "1.55.0", features = ["macros", "rt-multi-thread", "signal", "net"] }
+tower-http = { version = "0.7.1", features = ["fs", "trace"] }
+tracing = "0.1.45"
+tracing-subscriber = { version = "0.3.24", features = ["json", "env-filter"] }
+url = "2.5.9"
+uuid = { version = "1.29.3", features = ["v4", "serde"] }
+
+[dev-dependencies]
+http-body-util = "0.1.5"
+tower = { version = "0.5.3", features = ["util"] }

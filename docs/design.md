@@ -227,7 +227,7 @@ All endpoints below require a session unless marked *public*. Requests send
 | Endpoint | Purpose |
 | --- | --- |
 | `GET /api/catalog` | Substances, products, components, variants. Cached by the client for offline logging |
-| `POST/PATCH /api/substances…`, `/api/products…`, `/api/variants…` | Catalog editing || `POST/PATCH /api/substances…`, `/api/products…`, `/api/variants…` | Catalog editing |
+| `POST/PATCH /api/substances…`, `/api/products…`, `/api/variants…` | Catalog editing |
 | `POST /api/doses` | Log a dose. Idempotent by client-generated id |
 | `PATCH /api/doses/:id` | Correct `taken_at` |
 | `DELETE /api/doses/:id` | Delete |

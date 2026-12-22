@@ -33,5 +33,16 @@ cd server && cargo test
 docker build -t halflife .
 ```
 
+## Working on the frontend
+
+```
+cd web && npm install && npm run dev
+```
+
+Vite serves it on port 5173 and proxies `/api` and `/auth` to a server on
+port 8080, so the browser sees the single origin it will in production.
+`npm run check` type-checks; `npm run build` writes `web/dist`, which is
+what `STATIC_DIR` points at.
+
 The toolchain can live in a container instead of on the host: see
 [`dev/README.md`](dev/README.md).

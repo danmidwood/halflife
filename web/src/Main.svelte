@@ -1,0 +1,243 @@
+<script lang="ts">
+  import DoseSheet from "./DoseSheet.svelte";
+  import { caption, headline, nextView, shade, since, unitLabel, fromMg } from "./lib/format";
+  import { app, currentChoice, currentSubstance, cycleSubstance, logDose } from "./lib/store.svelte";
+
+  let sheetOpen = $state(false);
+
+  const substance = $derived(currentSubstance());
+  const choice = $derived(currentChoice());
+  const colour = $derived(substance?.color ?? "#4fd1a5");
+
+  // Which of the three numbers the header is showing.
+  const value = $derived.by(() => {
+    const snapshot = app.snapshot;
+    if (!snapshot) return null;
+    if (app.view === "amount") return snapshot.amount_mg;
+    if (app.view === "effect") return snapshot.effect_percent;
+    return snapshot.concentration_ng_per_ml;
+  });
+
+  // Recomputed every minute by the ticking clock, so "41m" stays honest
+  // between refreshes.
+  let now = $state(new Date());
+  $effect(() => {
+    const timer = setInterval(() => (now = new Date()), 30_000);
+    return () => clearInterval(timer);
+  });
+</script>
+
+<header>
+  <p class="caption">{caption(app.view)}</p>
+
+  <div class="headline">
+    <button
+      class="value"
+      onclick={() => (app.view = nextView(app.view))}
+      aria-label="Show the next unit"
+    >
+      {headline(value, app.view, substance?.display_unit ?? "mg")}
+      <span class="unit">{unitLabel(app.view, substance?.display_unit ?? "mg")}</span>
+    </button>
+
+    {#if app.snapshot}
+      <span class="pill trend">
+        <span class="dot" style:background={colour}></span>
+        {app.snapshot.trend}
+      </span>
+    {/if}
+  </div>
+</header>
+
+<!-- Tapping anywhere on the stats moves to the next substance, which is
+     how NicTak switched too. -->
+<button
+  class="stats"
+  onclick={cycleSubstance}
+  aria-label="Show the next substance{substance ? `, currently ${substance.name}` : ''}"
+>
+  <span class="tile stat">
+    <span class="caption">Since last</span>
+    <span class="figure">{since(app.snapshot?.last_dose_at ?? null, now)}</span>
+  </span>
+  <span class="tile stat">
+    <span class="caption">Doses</span>
+    <span class="figure">{app.snapshot?.today.doses ?? "—"}</span>
+  </span>
+  <span class="tile stat">
+    <span class="caption">Total</span>
+    <span class="figure">
+      {app.snapshot
+        ? fromMg(app.snapshot.today.total_mg, substance?.display_unit ?? "mg").toFixed(1)
+        : "—"}
+    </span>
+  </span>
+</button>
+
+<div class="spacer"></div>
+
+{#if choice}
+  <div class="log">
+    <button
+      class={["button", { pulsing: app.justLogged }]}
+      style:background="radial-gradient(circle at 38% 30%, {shade(colour, 0.45)}, {colour} 55%, {shade(
+        colour,
+        -0.2,
+      )})"
+      onclick={logDose}
+    >
+      <span class="amount">{choice.variant.name}</span>
+      <span class="form">{choice.product.name}</span>
+    </button>
+
+    <button class="pill opener" onclick={() => (sheetOpen = true)}>
+      {choice.product.name} · {choice.variant.name} · edit
+      <span aria-hidden="true">›</span>
+    </button>
+  </div>
+{:else if substance}
+  <p class="nothing">
+    {substance.name} has no product to log yet. Add one in settings.
+  </p>
+{/if}
+
+{#if sheetOpen}
+  <DoseSheet onclose={() => (sheetOpen = false)} />
+{/if}
+
+<style>
+  header {
+    padding: 8px var(--page) 0;
+  }
+
+  .headline {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--gap);
+  }
+
+  .value {
+    font-size: 52px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+    text-align: left;
+  }
+
+  .unit {
+    font-size: 19px;
+    font-weight: 500;
+    color: var(--ink-soft);
+    margin-left: 4px;
+  }
+
+  .trend {
+    align-self: center;
+    text-transform: lowercase;
+    color: var(--ink-soft);
+  }
+
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: var(--gap);
+    width: 100%;
+    padding: var(--gap) var(--page);
+    text-align: left;
+  }
+
+  .stat {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 10px 12px;
+  }
+
+  .figure {
+    font-size: 20px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Pushes the log button to the bottom of the screen, where a thumb is. */
+  .spacer {
+    flex: 1;
+    min-height: var(--gap);
+  }
+
+  .log {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 18px;
+    padding-bottom: calc(24px + env(safe-area-inset-bottom));
+  }
+
+  .button {
+    width: 196px;
+    height: 196px;
+    border-radius: 50%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    color: #0b0d0c;
+    transition: transform 120ms ease;
+  }
+
+  .button:active {
+    transform: scale(0.97);
+  }
+
+  .amount {
+    font-size: 38px;
+    font-weight: 600;
+  }
+
+  .form {
+    font-size: 14px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    opacity: 0.72;
+  }
+
+  /* One ring expanding out of the button, as confirmation that the tap
+     landed, instead of a toast that has to be dismissed. */
+  .pulsing::after {
+    content: "";
+    position: absolute;
+    width: 196px;
+    height: 196px;
+    border-radius: 50%;
+    border: 2px solid currentColor;
+    animation: pulse 600ms ease-out;
+  }
+
+  .button {
+    position: relative;
+  }
+
+  @keyframes pulse {
+    from {
+      opacity: 0.5;
+      transform: scale(1);
+    }
+    to {
+      opacity: 0;
+      transform: scale(1.35);
+    }
+  }
+
+  .opener {
+    color: var(--ink-soft);
+  }
+
+  .nothing {
+    padding: 0 var(--page) 32px;
+    color: var(--ink-soft);
+    text-align: center;
+  }
+</style>

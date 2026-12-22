@@ -1,5 +1,17 @@
 # syntax=docker/dockerfile:1
 
+# --- Frontend ------------------------------------------------------------
+FROM node:20-slim AS web
+WORKDIR /src
+
+# The lockfile alone first, so a change to the app's own source doesn't
+# reinstall every package.
+COPY web/package.json web/package-lock.json ./
+RUN npm ci
+
+COPY web/ ./
+RUN npm run build
+
 # --- Server --------------------------------------------------------------
 FROM rust:1.98-slim-trixie AS server
 WORKDIR /src
@@ -20,9 +32,9 @@ RUN touch src/main.rs && cargo build --release --locked
 FROM debian:trixie-slim
 # TLS roots are compiled into the binary (webpki-roots), so the image needs no
 # ca-certificates package.
-RUN useradd --system --uid 10001 --no-create-home halflife \
-    && mkdir -p /app/web
+RUN useradd --system --uid 10001 --no-create-home halflife
 COPY --from=server /src/target/release/halflife /usr/local/bin/halflife
+COPY --from=web /src/dist /app/web
 
 WORKDIR /app
 ENV STATIC_DIR=/app/web

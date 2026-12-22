@@ -1,0 +1,105 @@
+/* The one place colours and spacing are defined. Dark only: the app is a
+   glance in a dim room as often as not, and a light theme would be a
+   second set of everything to keep in step. */
+
+:root {
+  --bg: #0b0d0c;
+  --tile: #121514;
+  --sheet: #151918;
+  --accent: #4fd1a5;
+  --ink: #f2f5f3;
+  --error: #ff6b6b;
+
+  /* Secondary text is the same ink at lower opacity, so it stays legible
+     against whichever surface it sits on. */
+  --ink-soft: rgb(242 245 243 / 62%);
+  --ink-faint: rgb(242 245 243 / 38%);
+  --hairline: rgb(242 245 243 / 10%);
+
+  --radius: 14px;
+  --gap: 12px;
+  --page: 20px;
+
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+}
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  /* Dragging the chart shouldn't bounce the page behind it. */
+  overscroll-behavior: none;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+}
+
+/* A plain surface: the stats tiles, the sheet rows, the settings cards. */
+.tile {
+  background: var(--tile);
+  border-radius: var(--radius);
+}
+
+.caption {
+  font-size: 13px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+/* Anything that reads as a standalone control: the trend pill, the chips,
+   the dose sheet's opener. */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: var(--tile);
+  font-size: 14px;
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+}
+
+/* Screen readers get the label; the eye gets the icon. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

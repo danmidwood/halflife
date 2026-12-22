@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Doses from "./Doses.svelte";
   import Main from "./Main.svelte";
   import { app, dismissError, load, signIn, startRefreshing } from "./lib/store.svelte";
 
@@ -20,6 +21,8 @@
       <h1>Nothing tracked yet</h1>
       <p>Add a substance and something to take it as, and the log button appears here.</p>
     </div>
+  {:else if app.screen === "doses"}
+    <Doses />
   {:else}
     <Main />
   {/if}

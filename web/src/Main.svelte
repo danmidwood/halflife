@@ -9,6 +9,7 @@
     cycleSubstance,
     logDose,
     pickSubstance,
+    showDoses,
   } from "./lib/store.svelte";
 
   let sheetOpen = $state(false);
@@ -43,7 +44,18 @@
 </script>
 
 <header>
-  <p class="caption">{caption(app.view)}</p>
+  <div class="top">
+    <p class="caption">{caption(app.view)}</p>
+
+    <!-- The way to a mistake: a dose logged twice, or at the wrong time. -->
+    <button class="corner" onclick={showDoses} aria-label="Recent doses">
+      <svg viewBox="0 0 20 20" width="19" height="19" aria-hidden="true">
+        <g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+          <path d="M3 5h14M3 10h14M3 15h9" />
+        </g>
+      </svg>
+    </button>
+  </div>
 
   <div class="headline">
     <button
@@ -133,6 +145,19 @@
 <style>
   header {
     padding: 8px var(--page) 0;
+  }
+
+  .top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--gap);
+  }
+
+  .corner {
+    color: var(--ink-soft);
+    padding: 4px;
+    display: flex;
   }
 
   .headline {

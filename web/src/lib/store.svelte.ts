@@ -4,7 +4,7 @@
 // read these fields and call these functions, and none of them talks to the
 // server directly.
 
-import { ApiError, api, type Catalog, type Product, type Snapshot, type Variant } from "./api";
+import { ApiError, api, type Catalog, type Dose, type Product, type Snapshot, type Variant } from "./api";
 import type { View } from "./format";
 
 /** Which variant was last used for each substance, so the log button is
@@ -20,6 +20,10 @@ export const app = $state({
   substanceId: null as string | null,
   view: "concentration" as View,
   screen: "main" as "main" | "doses" | "settings",
+  /** The recent-doses list, newest first, as far as it has been paged. */
+  doses: [] as Dose[],
+  /** Whether the last page came back full, so there may be more behind it. */
+  olderDoses: false,
   /** A 401. Treated as being offline: a prompt is shown, nothing is
    *  blocked. */
   signedOut: false,
@@ -80,6 +84,57 @@ export async function refresh() {
     // The server picks for us on a cold start; follow its choice.
     app.substanceId = snapshot.substance_id;
   }
+}
+
+/** How many doses a page of the list holds. Enough that a day or two of
+ *  them arrives in one request. */
+const PAGE = 50;
+
+/** The list is fetched afresh whenever the screen opens, so a correction
+ *  made on another device shows up. */
+export async function loadDoses() {
+  const page = await attempt(() => api.doses(PAGE));
+  if (page) {
+    app.doses = page;
+    app.olderDoses = page.length === PAGE;
+  }
+}
+
+export async function loadOlderDoses() {
+  const oldest = app.doses.at(-1);
+  if (!oldest) return;
+  const page = await attempt(() => api.doses(PAGE, oldest.taken_at));
+  if (page) {
+    app.doses = [...app.doses, ...page];
+    app.olderDoses = page.length === PAGE;
+  }
+}
+
+/** Moving a dose in time changes the level, so the snapshot follows it. */
+export async function correctDose(id: string, takenAt: string) {
+  const corrected = await attempt(() => api.correctDose(id, takenAt));
+  if (!corrected) return;
+  app.doses = app.doses
+    .map((dose) => (dose.id === id ? corrected : dose))
+    .sort((a, b) => b.taken_at.localeCompare(a.taken_at));
+  await refresh();
+}
+
+/** A deletion can't report success through `attempt`, which answers with
+ *  nothing either way, so the list is read back rather than guessed at. */
+export async function removeDose(id: string) {
+  await attempt(() => api.deleteDose(id));
+  await loadDoses();
+  await refresh();
+}
+
+export async function showDoses() {
+  app.screen = "doses";
+  await loadDoses();
+}
+
+export function showMain() {
+  app.screen = "main";
 }
 
 /** The substances worth cycling through: the ones still in use. */

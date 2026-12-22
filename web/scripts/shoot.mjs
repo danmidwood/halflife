@@ -51,6 +51,17 @@ const SCENES = {
     await tap(page, ".opener");
     await page.waitForSelector(".sheet");
   },
+
+  doses: async (page) => {
+    await tap(page, '[aria-label="Recent doses"]');
+    await page.waitForSelector(".row");
+  },
+
+  // A row opened for a correction, which is what the screen is for.
+  correcting: async (page) => {
+    await tap(page, '[aria-label="Recent doses"]');
+    await tap(page, ".row");
+  },
 };
 
 function arg(name, fallback) {

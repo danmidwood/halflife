@@ -9,6 +9,9 @@ mod config;
 mod db;
 mod error;
 mod import;
+// `expect`, so the compiler says when the API starts using it and this can go.
+#[cfg_attr(not(test), expect(dead_code, reason = "the API that uses it is the next phase"))]
+mod model;
 mod routes;
 mod telemetry;
 

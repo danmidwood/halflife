@@ -31,11 +31,6 @@
 
   const shown = $derived(headline(value, app.view, substance?.display_unit ?? "mg"));
 
-  // 52px only fits a short number beside the unit and the trend pill, and a
-  // long one used to push the unit onto a line of its own. Step the number
-  // down instead, so the header keeps its shape whatever the reading is.
-  const size = $derived(shown.length > 9 ? "small" : shown.length > 6 ? "medium" : "large");
-
   // Recomputed every minute by the ticking clock, so "41m" stays honest
   // between refreshes.
   let now = $state(new Date());
@@ -89,7 +84,7 @@
 
     <div class="headline">
       <button
-        class="value {size}"
+        class="value"
         onclick={() => (app.view = nextView(app.view))}
         aria-label="Show the next unit"
       >
@@ -214,6 +209,12 @@
   }
 
   .value {
+    /* One size for every reading. It used to step down for a long number,
+       which meant that moving from 9.5 to 5,644.6 changed the height of
+       this row and shifted everything below it. 40px is what fits the
+       longest reading worth planning for beside the unit and the trend
+       pill: eight characters, measured at this width. */
+    font-size: 40px;
     font-weight: 600;
     letter-spacing: -0.02em;
     line-height: 1.1;
@@ -223,20 +224,8 @@
     white-space: nowrap;
   }
 
-  .value.large {
-    font-size: 52px;
-  }
-
-  .value.medium {
-    font-size: 40px;
-  }
-
-  .value.small {
-    font-size: 32px;
-  }
-
   .unit {
-    font-size: 19px;
+    font-size: 15px;
     font-weight: 500;
     color: var(--ink-soft);
     margin-left: 4px;

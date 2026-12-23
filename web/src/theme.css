@@ -60,8 +60,10 @@ button {
 }
 
 .caption {
-  font-size: 13px;
-  letter-spacing: 0.12em;
+  /* Small, because a label is read once and the figure under it is read
+     every time. The extra tracking keeps uppercase legible this small. */
+  font-size: 11px;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--ink-soft);
 }

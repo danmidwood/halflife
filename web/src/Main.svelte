@@ -108,20 +108,22 @@
     onclick={cycleSubstance}
     aria-label="Show the next substance{substance ? `, currently ${substance.name}` : ''}"
   >
-    <span class="tile stat">
-      <span class="caption">Since last</span>
-      <span class="figure">{since(app.snapshot?.last_dose_at ?? null, now)}</span>
-    </span>
-    <span class="tile stat">
-      <span class="caption">Doses</span>
-      <span class="figure">{app.snapshot?.today.doses ?? "—"}</span>
-    </span>
-    <span class="tile stat">
-      <span class="caption">Total</span>
-      <span class="figure">
-        {app.snapshot
-          ? fromMg(app.snapshot.today.total_mg, substance?.display_unit ?? "mg").toFixed(1)
-          : "—"}
+    <span class="tile block">
+      <span class="stat">
+        <span class="caption">Since last</span>
+        <span class="figure">{since(app.snapshot?.last_dose_at ?? null, now)}</span>
+      </span>
+      <span class="stat">
+        <span class="caption">Doses</span>
+        <span class="figure">{app.snapshot?.today.doses ?? "—"}</span>
+      </span>
+      <span class="stat">
+        <span class="caption">Total</span>
+        <span class="figure">
+          {app.snapshot
+            ? `${fromMg(app.snapshot.today.total_mg, substance?.display_unit ?? "mg").toFixed(1)} ${substance?.display_unit ?? "mg"}`
+            : "—"}
+        </span>
       </span>
     </span>
   </button>
@@ -238,25 +240,39 @@
   }
 
   .stats {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: var(--gap);
     width: 100%;
     padding: var(--gap) var(--page);
     text-align: left;
   }
 
+  /* One block of three, divided by hairlines rather than by gaps, which
+     is how NicTak read: three readings of one substance, not three
+     separate things. */
+  .block {
+    display: grid;
+    /* minmax(0, …) and not 1fr: a column that refused to be narrower than
+       its figure would widen the whole block past the page. */
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
   .stat {
     display: flex;
     flex-direction: column;
-    gap: 2px;
-    padding: 10px 12px;
+    gap: 3px;
+    padding: 12px 14px;
+  }
+
+  .stat + .stat {
+    border-left: 1px solid var(--hairline);
   }
 
   .figure {
-    font-size: 20px;
+    font-size: 17px;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
+    /* "17h 36m" wrapping made the row taller for one substance and not
+       the next, which moved everything below it. */
+    white-space: nowrap;
   }
 
   /* Pushes the log button to the bottom of the screen, where a thumb is. */
